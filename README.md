@@ -1,6 +1,6 @@
 # DB2 RHEL 10.3
 
-**Status:** RHEL 10.3 is installed and boots from its virtual disk. The IBM server RPM download is waiting for IBMid sign-in on Fix Central. Db2 itself is **not installed or tested** in this VM yet.
+**Status:** RHEL 10.3 is running and the native IBM Db2 12.1.6.0 server RPMs are installed and signature-verified. IBM reports an Enterprise Server trial, not a permanent Community license. The instance and SQL connection have not been tested yet.
 
 ```text
 Fedora KDE laptop → Virtual Machine Manager → QEMU/KVM → RHEL guest → native Db2 RPMs
@@ -18,13 +18,21 @@ Virtual Machine Manager is the app you open. QEMU/KVM runs the virtual machine, 
 
 For a fresh setup, use **Create a new virtual machine → Local install media** in Virtual Machine Manager, select the Binary DVD, assign the resources above, and install to the VM's virtual disk only. Create an administrator user during installation. After installing, boot from the virtual disk and run `cat /etc/redhat-release` in the guest to confirm the OS.
 
-## 2. Download and verify the official RPMs — pending
+## 2. Download and verify the official RPMs
 
 1. In [IBM Fix Central](https://www.ibm.com/support/fixcentral/), find **DB2-linuxx64-ese_rpms-12.1.6.0-FP000** for Db2 12.1 on Linux x86_64. Complete IBMid sign-in on IBM's site. Do not use a client-only, HA, or third-party bundle.
 2. Confirm the exact Db2 build supports the exact guest OS in [IBM's system requirements](https://www.ibm.com/support/pages/system-requirements-ibm-db2-linux-unix-and-windows). Confirm the appropriate license before proceeding. RPM is a packaging format, not an edition; the server RPM filename alone does not establish Community Edition entitlement.
 3. Verify the archive against IBM's checksum, if provided. Extract it and select the matching **x86_64** packages for the supported RHEL major version. Transfer only the selected packages into the guest. Verify the RPM signatures using the official IBM signing key and instructions. Do not disable signature checks.
 
-## 3. Install and test inside RHEL — planned, not yet run
+## 3. Install and test inside RHEL
+
+Verified on this VM:
+
+- IBM’s archive signature passed using the Fix Central public key and detached signature. Both `.el10` RPMs passed IBM package signature checks.
+- DNF installed `db2-common-12.1.6.s2612041456.el10-1-1.x86_64` and `db2-ese-12.1.6.s2612041456.el10-1-1.x86_64`. Signed RHEL dependencies came from the attached Binary DVD.
+- `db2ls` confirmed version **12.1.6.0** at `/opt/ibm/db2/V12.1.6_ese_s2612041456`. `db2licm -l` identified the included license as Enterprise Server Edition **Trial**. Confirm your license before using the instance.
+
+The instance and sample SQL commands below are the next validation steps.
 
 Follow [IBM's RPM guide](https://www.ibm.com/docs/en/db2/12.1.x?topic=methods-installing-db2-using-rpm-packages-linux) and [fresh installation procedure](https://www.ibm.com/docs/en/db2/12.1.x?topic=linux-rpm-fresh-installation) for the exact build. Install the verified **db2-common** RPM first, then the verified **db2-ese** server RPM, using DNF in the guest. If using the attached DVD for dependencies, configure its BaseOS and AppStream as local repositories and keep signature verification enabled. Do not install these RPMs on the Fedora host.
 
