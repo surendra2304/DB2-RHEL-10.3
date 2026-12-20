@@ -1,0 +1,14 @@
+# Keep vendor media, VM data, and credentials local.
+*.iso
+*.rpm
+*.tar.gz
+*.qcow2
+*.img
+*.lic
+*.key
+*.pem
+*.db
+.env
+.env.*
+*password*
+known_hosts
