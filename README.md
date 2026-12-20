@@ -1,0 +1,54 @@
+# DB2 RHEL 10.3
+
+**Status:** RHEL 10.3 is installed and boots from its virtual disk. The IBM server RPM download is waiting for IBMid sign-in on Fix Central. Db2 itself is **not installed or tested** in this VM yet.
+
+```text
+Fedora KDE laptop → Virtual Machine Manager → QEMU/KVM → RHEL guest → native Db2 RPMs
+```
+
+Virtual Machine Manager is the app you open. QEMU/KVM runs the virtual machine, RHEL is the operating system inside it, and Db2 runs inside RHEL. This setup uses neither Ubuntu nor Docker. It does not create a partition on the laptop SSD.
+
+## 1. What was done on the Fedora laptop
+
+1. Installed QEMU/KVM, libvirt, and Virtual Machine Manager. The VM is named **db2-rhel10** under **QEMU/KVM User session**.
+2. Downloaded the official **RHEL 10.3 x86_64 Binary DVD ISO** and verified its SHA-256 against the published checksum. The smaller Boot ISO starts the installer but requires a separate package source. The full DVD contains BaseOS and AppStream, allowing offline OS installation.
+3. Created a VM with **2 vCPUs, 4 GiB RAM, and a growable 30 GiB virtual disk**. The virtual disk is a file on Fedora and takes less physical space than its maximum at first. CPU and RAM are used while the VM runs; the disk file stays after shutdown.
+4. Booted the VM from the DVD, installed **Minimal Install** to the *virtual disk*, and rebooted the **VM**, not Fedora. The minimal installation has a text login instead of a desktop. The regular guest account has sudo access; direct root login was left disabled.
+5. Verified that the VM booted RHEL 10.3 from its installed disk. Retained the DVD temporarily as an offline dependency source. Its BaseOS and AppStream repository metadata was readable in the guest.
+
+For a fresh setup, use **Create a new virtual machine → Local install media** in Virtual Machine Manager, select the Binary DVD, assign the resources above, and install to the VM's virtual disk only. Create an administrator user during installation. After installing, boot from the virtual disk and run `cat /etc/redhat-release` in the guest to confirm the OS.
+
+## 2. Download and verify the official RPMs — pending
+
+1. In [IBM Fix Central](https://www.ibm.com/support/fixcentral/), find **DB2-linuxx64-ese_rpms-12.1.6.0-FP000** for Db2 12.1 on Linux x86_64. Complete IBMid sign-in on IBM's site. Do not use a client-only, HA, or third-party bundle.
+2. Confirm the exact Db2 build supports the exact guest OS in [IBM's system requirements](https://www.ibm.com/support/pages/system-requirements-ibm-db2-linux-unix-and-windows). Confirm the appropriate license before proceeding. RPM is a packaging format, not an edition; the server RPM filename alone does not establish Community Edition entitlement.
+3. Verify the archive against IBM's checksum, if provided. Extract it and select the matching **x86_64** packages for the supported RHEL major version. Transfer only the selected packages into the guest. Verify the RPM signatures using the official IBM signing key and instructions. Do not disable signature checks.
+
+## 3. Install and test inside RHEL — planned, not yet run
+
+Follow [IBM's RPM guide](https://www.ibm.com/docs/en/db2/12.1.x?topic=methods-installing-db2-using-rpm-packages-linux) and [fresh installation procedure](https://www.ibm.com/docs/en/db2/12.1.x?topic=linux-rpm-fresh-installation) for the exact build. Install the verified **db2-common** RPM first, then the verified **db2-ese** server RPM, using DNF in the guest. If using the attached DVD for dependencies, configure its BaseOS and AppStream as local repositories and keep signature verification enabled. Do not install these RPMs on the Fedora host.
+
+For the default regular install, follow IBM's instance-creation instructions using the installed `db2icrt`. Set up the instance owner and fenced account as required, and confirm the license with `db2licm -l`. Verify the installed build with `db2level`.
+
+From the instance owner's login shell, once the instance exists:
+
+```bash
+db2start
+db2 create database TESTDB    # Once, only if TESTDB does not already exist
+db2 connect to TESTDB
+db2 "VALUES CURRENT SERVER"  # Expect TESTDB
+db2 terminate
+```
+
+The acceptance check is a successful connection and query, not just a successful DNF command. This is a local lab; no LAN access is needed. Once dependencies and verification are complete, unmount and eject the DVD before removing the downloaded ISO. Keep the virtual disk: it holds RHEL and the database files.
+
+## 4. Start and stop it yourself
+
+- **Start the VM:** Open **Virtual Machine Manager**, double-click **db2-rhel10** under **QEMU/KVM User session**, and press **Run** (▶) if it is off. Sign into the RHEL text console with your guest account, not your Red Hat or IBM web account.
+- **Start Db2 after it has been installed:** Log in as the Db2 instance owner (`sudo -iu db2inst1` if that is the account configured), then run `db2start`. Use `db2 connect to TESTDB` to connect to the lab database.
+- **Stop Db2 cleanly:** As the instance owner, finish or disconnect active sessions, run `db2 terminate` in your own shell, then run `db2stop`. If other clients are still connected, close them and retry rather than forcing it.
+- **Shut down the VM:** From your RHEL administrator account run `sudo poweroff`, or use **Virtual Machine → Shut Down** in Virtual Machine Manager. Closing the console window alone does not shut down the VM. Fedora stays running.
+
+No credentials, installers, VM images, or database files are stored in this repository.
+
+[Red Hat installation media reference](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/10.0_release_notes/distribution)
