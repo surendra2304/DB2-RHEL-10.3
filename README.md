@@ -1,6 +1,6 @@
 # DB2 RHEL 10.3
 
-**Status:** RHEL 10.3 is running and the native IBM Db2 12.1.6.0 server RPMs are installed and signature-verified. IBM reports an Enterprise Server trial, not a permanent Community license. The instance and SQL connection have not been tested yet.
+**Status:** RHEL 10.3 is running and the native IBM Db2 12.1.6.0 server RPMs are installed and signature-verified. The `db2inst1` instance is running, and `TESTDB` passed a real connection and SQL test. This installation uses the included Enterprise Server trial, which expires March 20, 2027.
 
 ```text
 Fedora KDE laptop → Virtual Machine Manager → QEMU/KVM → RHEL guest → native Db2 RPMs
@@ -32,7 +32,9 @@ Verified on this VM:
 - DNF installed `db2-common-12.1.6.s2612041456.el10-1-1.x86_64` and `db2-ese-12.1.6.s2612041456.el10-1-1.x86_64`. Signed RHEL dependencies came from the attached Binary DVD.
 - `db2ls` confirmed version **12.1.6.0** at `/opt/ibm/db2/V12.1.6_ese_s2612041456`. `db2licm -l` identified the included license as Enterprise Server Edition **Trial**. Confirm your license before using the instance.
 
-The instance and sample SQL commands below are the next validation steps.
+- Created the `db2inst1` instance with `db2icrt` and the dedicated fenced user `db2fenc1`. `db2level` confirmed 12.1.6.0, special 98002, Fix Pack 0.
+- Started the instance, created `TESTDB`, and verified `VALUES CURRENT SERVER` returned `TESTDB` and `VALUES 1+1` returned `2`.
+- For this lab, SQL is run from inside the guest; no Db2 port forwarding to Fedora or the LAN was configured.
 
 Follow [IBM's RPM guide](https://www.ibm.com/docs/en/db2/12.1.x?topic=methods-installing-db2-using-rpm-packages-linux) and [fresh installation procedure](https://www.ibm.com/docs/en/db2/12.1.x?topic=linux-rpm-fresh-installation) for the exact build. Install the verified **db2-common** RPM first, then the verified **db2-ese** server RPM, using DNF in the guest. If using the attached DVD for dependencies, configure its BaseOS and AppStream as local repositories and keep signature verification enabled. Do not install these RPMs on the Fedora host.
 
@@ -48,7 +50,7 @@ db2 "VALUES CURRENT SERVER"  # Expect TESTDB
 db2 terminate
 ```
 
-The acceptance check is a successful connection and query, not just a successful DNF command. This is a local lab; no LAN access is needed. Once dependencies and verification are complete, unmount and eject the DVD before removing the downloaded ISO. Keep the virtual disk: it holds RHEL and the database files.
+A successful connection and SQL query were verified, not just a successful DNF command. For a later move to a supported Community Edition version, export schema and table data before trial expiry and test importing them on the target. See [IBM’s data movement options](https://www.ibm.com/docs/en/db2/12.1.x?topic=reference-data-movement-options). This is a local lab; no LAN access is needed. Once dependencies and verification are complete, unmount and eject the DVD before removing the downloaded ISO. Keep the virtual disk: it holds RHEL and the database files.
 
 ## 4. Start and stop it yourself
 
