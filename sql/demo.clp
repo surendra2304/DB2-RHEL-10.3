@@ -1,0 +1,21 @@
+-- Run once from the Db2 instance owner's shell:
+-- db2 -stvf sql/demo.clp
+-- Creates a separate sample database. Do not rerun the creation on an existing demo.
+CREATE DATABASE SQLDEMO1;
+CONNECT TO SQLDEMO1;
+
+CREATE TABLE DEMO_CUSTOMERS (
+    CUSTOMER_ID INTEGER NOT NULL PRIMARY KEY,
+    CUSTOMER_NAME VARCHAR(80) NOT NULL
+);
+
+INSERT INTO DEMO_CUSTOMERS (CUSTOMER_ID, CUSTOMER_NAME)
+VALUES (1, 'Ananya Rao'), (2, 'Arjun Patel'), (3, 'Meera Shah');
+
+SELECT CUSTOMER_ID, CUSTOMER_NAME
+FROM DEMO_CUSTOMERS
+WHERE CUSTOMER_NAME LIKE 'A%'
+ORDER BY CUSTOMER_ID;
+
+SELECT COUNT(*) AS TOTAL_ROWS FROM DEMO_CUSTOMERS;
+TERMINATE;

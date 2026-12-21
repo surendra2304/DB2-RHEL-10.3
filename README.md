@@ -111,3 +111,70 @@ db2 terminate
 The table contained three rows. Meera Shah was not returned by the prefix filter.
 
 Reference: [IBM Db2 CREATE DATABASE](https://www.ibm.com/docs/en/db2/12.1.x?topic=commands-create-database).
+
+## 6. OpenSearch on the same RHEL VM
+
+Db2 owns the records. OpenSearch holds a searchable copy. Both run inside the RHEL guest, not on Fedora. Installing OpenSearch does not copy any records by itself.
+
+**Install and configure.** Inside RHEL, download the official OpenSearch 3.10.1 Linux x64 RPM and release key from the [OpenSearch RPM guide](https://docs.opensearch.org/latest/install-and-configure/install-opensearch/rpm/). Verify the release key against the project's published fingerprint before importing it. Verify the RPM signature before installing. The local lab used the vendor's demo TLS and Security plugin configuration, a strong separate OpenSearch admin password, and no host or LAN forwards.
+
+```bash
+sudo rpm --import ./opensearch-release.pgp
+sudo rpmkeys --checksig --verbose ./opensearch-3.10.1-linux-x64.rpm
+read -rsp 'New OpenSearch admin password: ' OS_ADMIN_PASSWORD
+printf '\n'
+printf '%s' "$OS_ADMIN_PASSWORD" | sudo bash -c '
+  IFS= read -r OPENSEARCH_INITIAL_ADMIN_PASSWORD || true
+  test -n "$OPENSEARCH_INITIAL_ADMIN_PASSWORD" || exit 1
+  export OPENSEARCH_INITIAL_ADMIN_PASSWORD
+  dnf --setopt=localpkg_gpgcheck=1 install "$1" </dev/tty
+' _ "$PWD/opensearch-3.10.1-linux-x64.rpm"
+unset OS_ADMIN_PASSWORD
+```
+
+Before starting the service, set `network.host: 127.0.0.1` and `discovery.type: single-node` in `/etc/opensearch/opensearch.yml`. Remove conflicting bind and initial-cluster settings. Leave the Security plugin enabled. On this 4 GiB lab VM, set both `-Xms512m` and `-Xmx512m` in `/etc/opensearch/jvm.options`; replace the existing heap lines instead of adding duplicates. Set `vm.max_map_count` to at least `262144`.
+
+```bash
+sudo sysctl -w vm.max_map_count=262144
+sudo systemctl start opensearch
+rpm -q opensearch
+systemctl is-active opensearch
+ss -ltn 'sport = :9200 or sport = :9300'
+```
+
+The signed RPM installed as `opensearch-3.10.1-1.x86_64`. The service was active, HTTPS cluster health was green, and ports 9200 and 9300 listened only on the RHEL guest's loopback interface. Start the service manually after reboot. The vendor demo certificates are for this isolated lab only, not production.
+
+### Copy and search the sample rows
+
+This is a **one-way, manually rerun sample sync**, not replication. It never reads `TESTDB`. The [Python script](examples/index_db2_customers.py) refuses any export other than the three fictional rows. It sends JSON to the local `db2-customer-demo` index using each Db2 primary key as the document ID. A rerun replaces the same documents instead of creating duplicates.
+
+1. Log into RHEL. Start Db2 and OpenSearch if they are stopped.
+2. Copy the example script from this repository into the guest, and export the sample data with the Db2 command-line client:
+
+   ```bash
+   export_dir=$(mktemp -d)
+   sudo chown db2inst1 "$export_dir"
+   sudo -H -u db2inst1 bash -c '
+     set -e
+     cd "$HOME"
+     . "$HOME/sqllib/db2profile"
+     db2 connect to SQLDEMO1
+     db2 "EXPORT TO $1/customers.del OF DEL SELECT CUSTOMER_ID, CUSTOMER_NAME FROM DEMO_CUSTOMERS ORDER BY CUSTOMER_ID"
+     db2 terminate
+   ' bash "$export_dir"
+   ```
+
+3. Use the trusted HTTP leaf certificate and CA from the installed OpenSearch configuration. Check the options for your setup; if a filename is relative, resolve it under `/etc/opensearch`:
+
+   ```bash
+   sudo grep -E '^plugins.security.ssl.http.pem(cert|trustedcas)_filepath:' /etc/opensearch/opensearch.yml
+   ```
+
+   Run the script with the installed paths in place of the two certificate placeholders. It prompts for the **OpenSearch** admin password without echoing it. It verifies the CA and exact leaf before sending credentials, which also handles a lab certificate with no localhost hostname.
+
+   ```bash
+   sudo python3 examples/index_db2_customers.py "$export_dir/customers.del" \
+     /etc/opensearch/HTTP-LEAF.pem /etc/opensearch/HTTP-CA.pem
+   ```
+
+**Expected integration result:** three Db2 rows become three index documents. Searching for `Ananya` should return only customer `1`, `Ananya Rao`. The installer and Db2 SQL walkthrough were verified in the VM; the combined live import is not yet verified. The [Db2 CLP script](sql/demo.clp) provides the SQL example separately; no IBM binaries, passwords, or private data are included.
