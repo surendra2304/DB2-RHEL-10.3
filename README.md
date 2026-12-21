@@ -132,7 +132,7 @@ printf '%s' "$OS_ADMIN_PASSWORD" | sudo bash -c '
 unset OS_ADMIN_PASSWORD
 ```
 
-Before starting the service, set `network.host: 127.0.0.1` and `discovery.type: single-node` in `/etc/opensearch/opensearch.yml`. Remove conflicting bind and initial-cluster settings. Leave the Security plugin enabled. On this 4 GiB lab VM, set both `-Xms512m` and `-Xmx512m` in `/etc/opensearch/jvm.options`; replace the existing heap lines instead of adding duplicates. Set `vm.max_map_count` to at least `262144`.
+Before starting the service, set `network.host: 127.0.0.1` and `discovery.type: single-node` in `/etc/opensearch/opensearch.yml`. Remove conflicting bind and initial-cluster settings. Leave the Security plugin enabled. On this 4 GiB lab VM, set both `-Xms512m` and `-Xmx512m` in `/etc/opensearch/jvm.options`; replace the existing heap lines instead of adding duplicates. Set `vm.max_map_count` to at least `262144`. This VM also keeps the setting in `/etc/sysctl.d/90-opensearch-lab.conf` so it persists after reboot.
 
 ```bash
 sudo sysctl -w vm.max_map_count=262144
@@ -177,4 +177,4 @@ This is a **one-way, manually rerun sample sync**, not replication. It never rea
      /etc/opensearch/HTTP-LEAF.pem /etc/opensearch/HTTP-CA.pem
    ```
 
-**Expected integration result:** three Db2 rows become three index documents. Searching for `Ananya` should return only customer `1`, `Ananya Rao`. The installer and Db2 SQL walkthrough were verified in the VM; the combined live import is not yet verified. The [Db2 CLP script](sql/demo.clp) provides the SQL example separately; no IBM binaries, passwords, or private data are included.
+**Verified result:** three Db2 rows became three index documents. Searching for `Ananya` returned only customer `1`, `Ananya Rao`. The [Db2 CLP script](sql/demo.clp) provides the SQL example separately; no IBM binaries, passwords, or private data are included.
