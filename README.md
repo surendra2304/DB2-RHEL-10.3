@@ -62,3 +62,52 @@ A successful connection and SQL query were verified, not just a successful DNF c
 No credentials, installers, VM images, or database files are stored in this repository.
 
 [Red Hat installation media reference](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/10.0_release_notes/distribution)
+
+## 5. Db2 SQL walkthrough: create, insert, and search
+
+Run this inside the RHEL VM as the Db2 instance owner. `SQLDEMO1` is a separate lab database; the commands leave `TESTDB` untouched. Run the create and insert steps only once. To repeat the search later, connect to `SQLDEMO1` and run just the `SELECT`.
+
+```bash
+sudo -iu db2inst1
+. "$HOME/sqllib/db2profile"
+db2start                         # Skip if the instance is already running
+db2 create database SQLDEMO1
+db2 connect to SQLDEMO1
+```
+
+Create a table and insert three fictional customers:
+
+```bash
+db2 "CREATE TABLE DEMO_CUSTOMERS (
+  CUSTOMER_ID INTEGER NOT NULL PRIMARY KEY,
+  CUSTOMER_NAME VARCHAR(80) NOT NULL
+)"
+
+db2 "INSERT INTO DEMO_CUSTOMERS (CUSTOMER_ID, CUSTOMER_NAME) VALUES
+  (1, 'Ananya Rao'),
+  (2, 'Arjun Patel'),
+  (3, 'Meera Shah')"
+```
+
+Use `LIKE 'A%'` to match names beginning with `A`. The `%` matches any number of characters after it.
+
+```bash
+db2 "SELECT CUSTOMER_ID, CUSTOMER_NAME
+     FROM DEMO_CUSTOMERS
+     WHERE CUSTOMER_NAME LIKE 'A%'
+     ORDER BY CUSTOMER_ID"
+
+db2 "SELECT COUNT(*) AS TOTAL_ROWS FROM DEMO_CUSTOMERS"
+db2 terminate
+```
+
+**Verified on Db2 12.1.6.0 in the RHEL guest:**
+
+| CUSTOMER_ID | CUSTOMER_NAME |
+| ---: | --- |
+| 1 | Ananya Rao |
+| 2 | Arjun Patel |
+
+The table contained three rows. Meera Shah was not returned by the prefix filter.
+
+Reference: [IBM Db2 CREATE DATABASE](https://www.ibm.com/docs/en/db2/12.1.x?topic=commands-create-database).
