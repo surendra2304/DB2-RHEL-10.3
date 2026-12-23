@@ -1,6 +1,6 @@
 # DB2 RHEL 10.3
 
-**Status (December 23, 2026):** RHEL 10.3 runs in a CLI-only QEMU/KVM VM. The native IBM Db2 12.1.6.0 server RPMs are installed and signature-verified; `db2inst1` passed a real SQL query after the desktop was removed. OpenSearch 3.10.1 is also installed and running in the same isolated VM. The initial `TESTDB` and other practice databases were subsequently dropped; the learner then created and connected to `COLLEGE`. The Enterprise Server trial expires March 20, 2027.
+**Status (December 23, 2026):** RHEL 10.3 runs in a CLI-only QEMU/KVM VM. The native IBM Db2 12.1.6.0 server RPMs are installed and signature-verified; `db2inst1` passed a real SQL query after the desktop was removed. OpenSearch 3.10.1 is also installed and running in the same isolated VM. The initial `TESTDB` and other practice databases were subsequently dropped; the learner then created and connected to `COLLEGE`. The learner exported three STUDENTS rows, converted them to NDJSON, recovered OpenSearch admin access, and successfully indexed all three documents. The Enterprise Server trial expires March 20, 2027.
 
 ```text
 Fedora KDE laptop → Virtual Machine Manager → QEMU/KVM → RHEL guest → native Db2 RPMs
@@ -135,7 +135,7 @@ db2 terminate
 
 For a primary key, Db2 requires a non-nullable column: omitting `NOT NULL` in this example caused the verified `SQL0542N` error. `TERMINATE` closes the current Db2 CLP connection/session, not the server. `SQL1013N` means the supplied database name or alias is not cataloged; `SQL1057W` means the database directory is empty. Use `directory`, not `directive`.
 
-Alternatively, open interactive mode with `db2 -t`, then type commands and SQL with a trailing semicolon, without the outer `db2` prefix or Bash quoting; exit with `TERMINATE;`.
+Alternatively, open interactive mode with `db2 -t`, then type commands and SQL with a trailing semicolon, without the outer `db2` prefix or Bash quoting; exit with `QUIT;` (leave the interactive prompt) or `TERMINATE;` (also close the CLP connection).
 
 | Prompt | What you type |
 | --- | --- |
@@ -227,13 +227,42 @@ Back in Bash, check the exported file:
 ```bash
 ls -l ~/db2-exports/students.csv
 cat ~/db2-exports/students.csv
+less ~/db2-exports/students.csv
 ```
+
+`cat` prints the contents; with multiple filenames it prints them in order without modifying them. `less` opens a scrollable view; use the arrow keys and press `q` to exit.
 
 `mkdir -p` creates the directory if needed and does not fail just because it exists; `~` is the current user's home. Do not type Bash commands into the Db2 interactive prompt. A temporary export can instead use a securely created directory under `/tmp`.
 
 For OpenSearch, CSV rows need to be converted to its document format. The bulk API accepts newline-delimited JSON (NDJSON): alternating index action and document lines. Use a stable primary key as each document ID so repeated indexing replaces the same document rather than creating duplicates. Exporting does not update OpenSearch automatically; a separate indexing step is required.
 
-For a trusted HTTPS OpenSearch endpoint, use the [Bulk API](https://docs.opensearch.org/latest/api-reference/document-apis/bulk/) with `Content-Type: application/x-ndjson`, inspect the response for per-document errors, then use the [Search API](https://docs.opensearch.org/latest/api-reference/search/) to query the index. Enable and verify TLS and authentication; never hard-code passwords. The supplied script below shows the certificate-pinned procedure for the isolated demo. Student table creation and the three-row query were observed; the general STUDENTS export/index workflow is a learning example, not an independently verified indexing result.
+For a trusted HTTPS OpenSearch endpoint, use the [Bulk API](https://docs.opensearch.org/latest/api-reference/document-apis/bulk/) with `Content-Type: application/x-ndjson`, inspect the response for per-document errors, then use the [Search API](https://docs.opensearch.org/latest/api-reference/search/) to query the index. Enable and verify TLS and authentication; never hard-code passwords. The supplied script below shows the certificate-pinned procedure for the isolated demo. The lab learner successfully exported three rows and indexed all three, confirmed by the bulk response's `errors: false` and HTTP item statuses of 201.
+
+From Bash as the instance owner, convert the verified two-column CSV into bulk records:
+
+```bash
+cd ~/db2-exports
+python3 -c 'import csv,json; [print(json.dumps({"index":{"_id":r[0]}}),json.dumps({"id":int(r[0]),"name":r[1]}),sep="\n") for r in csv.reader(open("students.csv"))]' > students.ndjson
+cat students.ndjson
+curl -k -u admin -H 'Content-Type: application/x-ndjson' --data-binary @students.ndjson 'https://localhost:9200/students/_bulk?refresh=true'
+```
+
+This command is only for the isolated loopback lab: `-k` skips certificate verification, whereas `-u admin` prompts for the OpenSearch password. Do not use `-k` outside the trusted local lab. The sample script below verifies TLS instead. OpenSearch uses the primary key as its document ID; the CSV and Db2 table remain unchanged.
+
+Inspect the documents with:
+
+```bash
+curl -k -u admin 'https://localhost:9200/students/_search?pretty'
+curl -k -u admin 'https://localhost:9200/students/_count?pretty'
+```
+
+### Recovering the OpenSearch administrator password
+
+An HTTP 401 / `Unauthorized` means authentication failed, not that the CSV is invalid. The OpenSearch admin account is separate from the RHEL login and Db2 instance owner. The Security plugin stores admin passwords as hashes. For this existing local cluster, resetting the initial installation environment variable would not reset the stored password.
+
+The following recovery was verified with the lab's demo administrator certificate: back up the **live** security configuration with `securityadmin.sh -backup`, generate a new password hash using its interactive `hash.sh`, update only the admin hash in a separate copy of the backed-up `internal_users.yml`, and load that file with `securityadmin.sh -f ... -t internalusers`. Preserve the original backup in a root-only directory. Verify the admin entry and only its hash changed before applying. Do not upload the entire configuration directory or a stale default file. The actual reset returned success, and a password-authenticated HTTPS request returned OpenSearch 3.10.1.
+
+In this demo configuration, `root-ca.pem` is the trusted CA; `esnode.pem` and its private key identify the OpenSearch node; `kirk.pem` and its private key identify the security administrator. Do not disclose passwords, hashes, or private keys. See the official [password reset](https://docs.opensearch.org/latest/security/configuration/passwords/) and [security administration](https://docs.opensearch.org/latest/security/configuration/security-admin/) guides for the exact installed version. Production systems require properly issued certificates, hostname verification, and restricted user roles instead of the demo setup.
 
 ### Installation and configuration
 
