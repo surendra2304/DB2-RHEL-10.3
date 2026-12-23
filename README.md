@@ -137,6 +137,14 @@ For a primary key, Db2 requires a non-nullable column: omitting `NOT NULL` in th
 
 Alternatively, open interactive mode with `db2 -t`, then type commands and SQL with a trailing semicolon, without the outer `db2` prefix or Bash quoting; exit with `TERMINATE;`.
 
+| Prompt | What you type |
+| --- | --- |
+| `[db2inst1@linux ~]$` | Bash commands, such as `mkdir`, or commands prefixed by `db2`. |
+| `db2 =>` | Db2 commands or SQL, without the `db2` prefix. |
+| `db2 (cont.) =>` | Continuation: finish the current statement with a semicolon. |
+
+If you try `SELECT * FROM COLLEGE;`, Db2 searches for a table named COLLEGE and may return `SQL0204N`. Connect to the COLLEGE database and select from the STUDENTS table instead. The learner successfully inserted and selected three rows from STUDENTS. Numeric values are right-aligned in CLP output; for optional left-aligned display, use `SELECT VARCHAR(ID) AS ID, NAME FROM STUDENTS;`. This changes only the query presentation, not the stored column type or data.
+
 For a mixed-case SQL table or column name, preserve the SQL identifier's double quotes through Bash: `db2 'CREATE TABLE "Students" (ID INT NOT NULL PRIMARY KEY)'`. Unquoted Db2 SQL identifiers fold to uppercase; PostgreSQL folds unquoted SQL identifiers to lowercase. See [Db2 identifiers](https://www.ibm.com/docs/en/db2/12.1.x?topic=elements-identifiers) and [PostgreSQL identifiers](https://www.postgresql.org/docs/current/sql-syntax-lexical.html).
 
 To give a database a second connection name without losing records, use `db2 catalog database COLLEGE as SCHOOL`. This adds an alias, not a physical rename. For a true rename preserving data, use IBM's [db2relocatedb](https://www.ibm.com/docs/en/db2/12.1.x?topic=commands-db2relocatedb-relocate-database) or backup and restore into a new name, and verify the restored copy first. To remove a disposable practice database, disconnect with `db2 terminate`, then `db2 drop database COLLEGE`. **DROP DATABASE permanently deletes its data.**
@@ -193,6 +201,41 @@ Reference: [IBM Db2 CREATE DATABASE](https://www.ibm.com/docs/en/db2/12.1.x?topi
 ## 7. OpenSearch on the same RHEL VM
 
 Db2 owns the records. OpenSearch holds a searchable copy. Both run inside the RHEL guest, not on Fedora. Installing OpenSearch does not copy any records by itself.
+
+### Keep exports organized
+
+Export files are ordinary files in the RHEL guest, not tables or indexes. `DEL` means delimited ASCII and uses a CSV-compatible format by default. CSV stands for comma-separated values. An export with a relative filename is written to the current directory; use a designated export directory to avoid clutter.
+
+From Bash as the instance owner:
+
+```bash
+mkdir -p ~/db2-exports
+db2 -t
+```
+
+Then run at the `db2 =>` prompt:
+
+```sql
+CONNECT TO COLLEGE;
+EXPORT TO /home/db2inst1/db2-exports/students.csv OF DEL
+  SELECT ID, NAME FROM STUDENTS ORDER BY ID;
+TERMINATE;
+```
+
+Back in Bash, check the exported file:
+
+```bash
+ls -l ~/db2-exports/students.csv
+cat ~/db2-exports/students.csv
+```
+
+`mkdir -p` creates the directory if needed and does not fail just because it exists; `~` is the current user's home. Do not type Bash commands into the Db2 interactive prompt. A temporary export can instead use a securely created directory under `/tmp`.
+
+For OpenSearch, CSV rows need to be converted to its document format. The bulk API accepts newline-delimited JSON (NDJSON): alternating index action and document lines. Use a stable primary key as each document ID so repeated indexing replaces the same document rather than creating duplicates. Exporting does not update OpenSearch automatically; a separate indexing step is required.
+
+For a trusted HTTPS OpenSearch endpoint, use the [Bulk API](https://docs.opensearch.org/latest/api-reference/document-apis/bulk/) with `Content-Type: application/x-ndjson`, inspect the response for per-document errors, then use the [Search API](https://docs.opensearch.org/latest/api-reference/search/) to query the index. Enable and verify TLS and authentication; never hard-code passwords. The supplied script below shows the certificate-pinned procedure for the isolated demo. Student table creation and the three-row query were observed; the general STUDENTS export/index workflow is a learning example, not an independently verified indexing result.
+
+### Installation and configuration
 
 **Install and configure.** Inside RHEL, download the official OpenSearch 3.10.1 Linux x64 RPM and release key from the [OpenSearch RPM guide](https://docs.opensearch.org/latest/install-and-configure/install-opensearch/rpm/). Verify the release key against the project's published fingerprint before importing it. Verify the RPM signature before installing. The local lab used the vendor's demo TLS and Security plugin configuration, a strong separate OpenSearch admin password, and no host or LAN forwards.
 
