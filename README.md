@@ -1,6 +1,6 @@
 # DB2 RHEL 10.3
 
-**Status:** RHEL 10.3 is running and the native IBM Db2 12.1.6.0 server RPMs are installed and signature-verified. The `db2inst1` instance is running, and `TESTDB` passed a real connection and SQL test. This installation uses the included Enterprise Server trial, which expires March 20, 2027.
+**Status (December 23, 2026):** RHEL 10.3 runs in a CLI-only QEMU/KVM VM. The native IBM Db2 12.1.6.0 server RPMs are installed and signature-verified; `db2inst1` passed a real SQL query after the desktop was removed. OpenSearch 3.10.1 is also installed and running in the same isolated VM. The initial `TESTDB` and other practice databases were subsequently dropped; the learner then created and connected to `COLLEGE`. The Enterprise Server trial expires March 20, 2027.
 
 ```text
 Fedora KDE laptop → Virtual Machine Manager → QEMU/KVM → RHEL guest → native Db2 RPMs
@@ -14,7 +14,8 @@ Virtual Machine Manager is the app you open. QEMU/KVM runs the virtual machine, 
 2. Downloaded the official **RHEL 10.3 x86_64 Binary DVD ISO** and verified its SHA-256 against the published checksum. The smaller Boot ISO starts the installer but requires a separate package source. The full DVD contains BaseOS and AppStream, allowing offline OS installation.
 3. Created a VM with **2 vCPUs, 4 GiB RAM, and a growable 30 GiB virtual disk**. The virtual disk is a file on Fedora and takes less physical space than its maximum at first. CPU and RAM are used while the VM runs; the disk file stays after shutdown.
 4. Booted the VM from the DVD, installed **Minimal Install** to the *virtual disk*, and rebooted the **VM**, not Fedora. The minimal installation has a text login instead of a desktop. The regular guest account has sudo access; direct root login was left disabled.
-5. Verified that the VM booted RHEL 10.3 from its installed disk. Retained the DVD temporarily as an offline dependency source. Its BaseOS and AppStream repository metadata was readable in the guest.
+5. Verified that the VM booted RHEL 10.3 from its installed disk. Retained the DVD as an offline dependency and recovery source. Its BaseOS and AppStream repository metadata was readable in the guest.
+6. A GNOME desktop was installed for evaluation and then removed by undoing its DNF transaction (266 packages). The original virtual disk, RHEL users, Db2 and OpenSearch were retained. The VM was configured to boot to `multi-user.target` and uses the built-in serial console rather than a graphical display. A real reboot and guest login were verified.
 
 For a fresh setup, use **Create a new virtual machine → Local install media** in Virtual Machine Manager, select the Binary DVD, assign the resources above, and install to the VM's virtual disk only. Create an administrator user during installation. After installing, boot from the virtual disk and run `cat /etc/redhat-release` in the guest to confirm the OS.
 
@@ -33,7 +34,7 @@ Verified on this VM:
 - `db2ls` confirmed version **12.1.6.0** at `/opt/ibm/db2/V12.1.6_ese_s2612041456`. `db2licm -l` identified the included license as Enterprise Server Edition **Trial**. Confirm your license before using the instance.
 
 - Created the `db2inst1` instance with `db2icrt` and the dedicated fenced user `db2fenc1`. `db2level` confirmed 12.1.6.0, special 98002, Fix Pack 0.
-- Started the instance, created `TESTDB`, and verified `VALUES CURRENT SERVER` returned `TESTDB` and `VALUES 1+1` returned `2`.
+- Started the instance, created `TESTDB`, and verified `VALUES CURRENT SERVER` returned `TESTDB` and `VALUES 1+1` returned `2`. After the CLI-only conversion, the instance was restarted and `VALUES CURRENT DATE` returned December 23, 2026. The learner later cleared the old practice databases and created `COLLEGE`; these are historical test results, not instructions to modify existing data.
 - For this lab, SQL is run from inside the guest; no Db2 port forwarding to Fedora or the LAN was configured.
 
 Follow [IBM's RPM guide](https://www.ibm.com/docs/en/db2/12.1.x?topic=methods-installing-db2-using-rpm-packages-linux) and [fresh installation procedure](https://www.ibm.com/docs/en/db2/12.1.x?topic=linux-rpm-fresh-installation) for the exact build. Install the verified **db2-common** RPM first, then the verified **db2-ese** server RPM, using DNF in the guest. If using the attached DVD for dependencies, configure its BaseOS and AppStream as local repositories and keep signature verification enabled. Do not install these RPMs on the Fedora host.
@@ -50,22 +51,99 @@ db2 "VALUES CURRENT SERVER"  # Expect TESTDB
 db2 terminate
 ```
 
-A successful connection and SQL query were verified, not just a successful DNF command. For a later move to a supported Community Edition version, export schema and table data before trial expiry and test importing them on the target. See [IBM’s data movement options](https://www.ibm.com/docs/en/db2/12.1.x?topic=reference-data-movement-options). This is a local lab; no LAN access is needed. Once dependencies and verification are complete, unmount and eject the DVD before removing the downloaded ISO. Keep the virtual disk: it holds RHEL and the database files.
+A successful connection and SQL query were verified, not just a successful DNF command. For a later move to a supported Community Edition version, export schema and table data before trial expiry and test importing them on the target. See [IBM’s data movement options](https://www.ibm.com/docs/en/db2/12.1.x?topic=reference-data-movement-options). This is a local lab; no LAN access is needed. The RHEL DVD is still retained for offline maintenance. The downloaded Db2 installation archive and its detached signature/public key were removed only after installation and testing; obtain the verified official bundle again for a fresh installation. Keep the VM's virtual disk: it holds RHEL and the database files.
 
 ## 4. Start and stop it yourself
 
-- **Start the VM:** Open **Virtual Machine Manager**, double-click **db2-rhel10** under **QEMU/KVM User session**, and press **Run** (▶) if it is off. Sign into the RHEL text console with your guest account, not your Red Hat or IBM web account.
-- **Start Db2 after it has been installed:** Log in as the Db2 instance owner (`sudo -iu db2inst1` if that is the account configured), then run `db2start`. Use `db2 connect to TESTDB` to connect to the lab database.
+- **Start the VM:** Open **Virtual Machine Manager**, double-click **db2-rhel10** under **QEMU/KVM User session**, and press **Run** (▶) if it is off. In GRUB choose the normal RHEL entry; the rescue entry is for recovery only. Sign into the RHEL text console with your guest account, not your Red Hat or IBM web account.
+- **Open the text console:** In Virtual Machine Manager choose **View → Consoles → Serial 1** if the text console is not shown automatically. Right-click inside the terminal to Copy or Paste. The lab host also has an optional user-local Virtual Machine Manager launcher that maps Ctrl+C (with text selected) to Copy and Ctrl+V to Paste; Ctrl+C with no selection still interrupts guest commands. The Ctrl+Shift bindings are not added. This is a host-side customization, not a Db2 or RHEL setting. Shortcut-handler tests passed, and the updated manager was reopened without stopping the VM. Other installations use their standard console shortcuts.
+- **Start Db2 after it has been installed:** Log in as the Db2 instance owner (`sudo -iu db2inst1` if that is the account configured). `db2start` starts the instance when needed. This particular lab also enables a local systemd service, documented below. Use `db2 list db directory` to find the current database name before connecting.
 - **Stop Db2 cleanly:** As the instance owner, finish or disconnect active sessions, run `db2 terminate` in your own shell, then run `db2stop`. If other clients are still connected, close them and retry rather than forcing it.
 - **Shut down the VM:** From your RHEL administrator account run `sudo poweroff`, or use **Virtual Machine → Shut Down** in Virtual Machine Manager. Closing the console window alone does not shut down the VM. Fedora stays running.
+
+### CLI configuration and service startup
+
+Run these inside the RHEL guest as the regular administrator, not on the Fedora host. On the lab VM, the default target and serial login were configured before removing the GNOME packages:
+
+```bash
+sudo systemctl enable --now serial-getty@ttyS0.service
+sudo systemctl set-default multi-user.target
+sudo grubby --update-kernel=DEFAULT --args='console=ttyS0,115200n8'
+systemctl get-default
+```
+
+Configure the VM's serial port in Virtual Machine Manager and remove unnecessary graphics devices only after a working serial login is verified. On this lab, the guest was shut down cleanly, the graphics devices were removed from the VM configuration, and the same disk was booted again. A complete VM reinstall is not required to switch from GUI to CLI.
+
+`db2iauto -on db2inst1` set `DB2AUTOSTART=YES` but did not by itself start the instance after a reboot of this VM. A local systemd unit was therefore installed as `/etc/systemd/system/db2inst1.service`:
+
+```ini
+[Unit]
+Description=IBM Db2 instance db2inst1
+After=local-fs.target network.target
+
+[Service]
+Type=oneshot
+User=db2inst1
+WorkingDirectory=/home/db2inst1
+RemainAfterExit=yes
+ExecStart=/bin/bash -lc 'if pgrep -u db2inst1 -x db2sysc >/dev/null; then exit 0; fi; db2start'
+ExecStop=/bin/bash -lc 'db2stop'
+TimeoutStartSec=120
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
+```
+
+For this lab, the service was validated and enabled; a service restart started `db2sysc` and a real SQL query succeeded. Its enabled state is verified; fresh automatic start at the next full VM boot should be checked separately. The account's actual primary group is used automatically. Do not force Db2 shutdown while other sessions are active.
+
+```bash
+sudo systemd-analyze verify /etc/systemd/system/db2inst1.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now db2inst1.service
+systemctl is-enabled db2inst1.service
+systemctl is-active db2inst1.service
+```
+
+OpenSearch is enabled separately with `sudo systemctl enable --now opensearch`. It was verified to restart successfully after the CLI-only VM reboot. Neither database requires a graphical desktop.
 
 No credentials, installers, VM images, or database files are stored in this repository.
 
 [Red Hat installation media reference](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/10.0_release_notes/distribution)
 
-## 5. Db2 SQL walkthrough: create, insert, and search
+## 5. Basic Db2 CLI commands
 
-Run this inside the RHEL VM as the Db2 instance owner. `SQLDEMO1` is a separate lab database; the commands leave `TESTDB` untouched. Run the create and insert steps only once. To repeat the search later, connect to `SQLDEMO1` and run just the `SELECT`.
+Commands are run as `db2inst1` inside RHEL. Each `db2` invocation below is from the ordinary Bash prompt, not the interactive `db2 =>` prompt.
+
+```bash
+sudo -iu db2inst1
+db2 list db directory            # Inspect existing database names
+db2 create db COLLEGE             # Run once only if COLLEGE does not exist
+db2 connect to COLLEGE
+```
+
+`DB` and `DATABASE` are interchangeable in these commands (`create`, `list ... directory`, and `drop`). Database names are normalized to uppercase by Db2, even if `db2 create db "College"` is typed in Bash. Db2 database names are limited to eight characters. Do not confuse the database name with its directory or a database alias.
+
+```bash
+db2 "CREATE TABLE STUDENTS (ID INT NOT NULL PRIMARY KEY, NAME VARCHAR(50))"
+db2 list tables
+db2 describe table STUDENTS
+db2 "INSERT INTO STUDENTS VALUES (1, 'Sample Student')"
+db2 "SELECT * FROM STUDENTS"
+db2 terminate
+```
+
+For a primary key, Db2 requires a non-nullable column: omitting `NOT NULL` in this example caused the verified `SQL0542N` error. `TERMINATE` closes the current Db2 CLP connection/session, not the server. `SQL1013N` means the supplied database name or alias is not cataloged; `SQL1057W` means the database directory is empty. Use `directory`, not `directive`.
+
+Alternatively, open interactive mode with `db2 -t`, then type commands and SQL with a trailing semicolon, without the outer `db2` prefix or Bash quoting; exit with `TERMINATE;`.
+
+For a mixed-case SQL table or column name, preserve the SQL identifier's double quotes through Bash: `db2 'CREATE TABLE "Students" (ID INT NOT NULL PRIMARY KEY)'`. Unquoted Db2 SQL identifiers fold to uppercase; PostgreSQL folds unquoted SQL identifiers to lowercase. See [Db2 identifiers](https://www.ibm.com/docs/en/db2/12.1.x?topic=elements-identifiers) and [PostgreSQL identifiers](https://www.postgresql.org/docs/current/sql-syntax-lexical.html).
+
+To give a database a second connection name without losing records, use `db2 catalog database COLLEGE as SCHOOL`. This adds an alias, not a physical rename. For a true rename preserving data, use IBM's [db2relocatedb](https://www.ibm.com/docs/en/db2/12.1.x?topic=commands-db2relocatedb-relocate-database) or backup and restore into a new name, and verify the restored copy first. To remove a disposable practice database, disconnect with `db2 terminate`, then `db2 drop database COLLEGE`. **DROP DATABASE permanently deletes its data.**
+
+## 6. Db2 SQL walkthrough: create, insert, and search
+
+Run this inside the RHEL VM as the Db2 instance owner. `SQLDEMO1` is a separate lab database; the commands leave existing databases untouched. Run the create and insert steps only once. To repeat the search later, connect to `SQLDEMO1` and run just the `SELECT`.
 
 ```bash
 sudo -iu db2inst1
@@ -112,7 +190,7 @@ The table contained three rows. Meera Shah was not returned by the prefix filter
 
 Reference: [IBM Db2 CREATE DATABASE](https://www.ibm.com/docs/en/db2/12.1.x?topic=commands-create-database).
 
-## 6. OpenSearch on the same RHEL VM
+## 7. OpenSearch on the same RHEL VM
 
 Db2 owns the records. OpenSearch holds a searchable copy. Both run inside the RHEL guest, not on Fedora. Installing OpenSearch does not copy any records by itself.
 
@@ -142,11 +220,11 @@ systemctl is-active opensearch
 ss -ltn 'sport = :9200 or sport = :9300'
 ```
 
-The signed RPM installed as `opensearch-3.10.1-1.x86_64`. The service was active, HTTPS cluster health was green, and ports 9200 and 9300 listened only on the RHEL guest's loopback interface. Start the service manually after reboot. The vendor demo certificates are for this isolated lab only, not production.
+The signed RPM installed as `opensearch-3.10.1-1.x86_64`. The service was active, HTTPS cluster health was green, and ports 9200 and 9300 listened only on the RHEL guest's loopback interface. The service is now enabled at boot, and it was active after the CLI-only conversion and reboot. The vendor demo certificates are for this isolated lab only, not production.
 
 ### Copy and search the sample rows
 
-This is a **one-way, manually rerun sample sync**, not replication. It never reads `TESTDB`. The [Python script](examples/index_db2_customers.py) refuses any export other than the three fictional rows. It sends JSON to the local `db2-customer-demo` index using each Db2 primary key as the document ID. A rerun replaces the same documents instead of creating duplicates.
+This is a **one-way, manually rerun sample sync**, not replication. It reads only the explicit `SQLDEMO1` export, never a general application database. The [Python script](examples/index_db2_customers.py) refuses any export other than the three fictional rows. It sends JSON to the local `db2-customer-demo` index using each Db2 primary key as the document ID. A rerun replaces the same documents instead of creating duplicates.
 
 1. Log into RHEL. Start Db2 and OpenSearch if they are stopped.
 2. Copy the example script from this repository into the guest, and export the sample data with the Db2 command-line client:
