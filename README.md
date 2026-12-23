@@ -1,6 +1,6 @@
 # DB2 RHEL 10.3
 
-**Status (December 23, 2026):** RHEL 10.3 runs in a CLI-only QEMU/KVM VM. The native IBM Db2 12.1.6.0 server RPMs are installed and signature-verified; `db2inst1` passed a real SQL query after the desktop was removed. OpenSearch 3.10.1 is also installed and running in the same isolated VM. The initial `TESTDB` and other practice databases were subsequently dropped; the learner then created and connected to `COLLEGE`. The learner exported three STUDENTS rows, converted them to NDJSON, recovered OpenSearch admin access, and successfully indexed all three documents. The Enterprise Server trial expires March 20, 2027.
+**Status (December 23, 2026):** RHEL 10.3 runs in a CLI-only QEMU/KVM VM. The native IBM Db2 12.1.6.0 server RPMs are installed and signature-verified; `db2inst1` passed a real SQL query after the desktop was removed. OpenSearch 3.10.1 is also installed and running in the same isolated VM. The initial `TESTDB` and other practice databases were subsequently dropped; the learner then created and connected to `COLLEGE`. The learner exported three STUDENTS rows, converted them to NDJSON, recovered OpenSearch admin access, and successfully indexed all three documents and retrieved one matching student by name. The Enterprise Server trial expires March 20, 2027.
 
 ```text
 Fedora KDE laptop → Virtual Machine Manager → QEMU/KVM → RHEL guest → native Db2 RPMs
@@ -248,6 +248,8 @@ curl -k -u admin -H 'Content-Type: application/x-ndjson' --data-binary @students
 ```
 
 This command is only for the isolated loopback lab: `-k` skips certificate verification, whereas `-u admin` prompts for the OpenSearch password. Do not use `-k` outside the trusted local lab. The sample script below verifies TLS instead. OpenSearch uses the primary key as its document ID; the CSV and Db2 table remain unchanged.
+
+A subsequent actual name-filtered search returned one matching document with ID `3`, no timeout, no shard failures, and a measured search time of 75 ms. The name and credentials are omitted here.
 
 Inspect the documents with:
 
